@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MPS PRO | Coach Command Center</title>
+
+  <!-- Pretendard 폰트 로드 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Babel 컴파일러 -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- 모듈 Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.2.0",
+        "react-dom": "https://esm.sh/react-dom@18.2.0",
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+        "lucide-react": "https://esm.sh/lucide-react@0.292.0?external=react",
+        "recharts": "https://esm.sh/recharts@2.10.3?external=react,react-dom"
+      }
+    }
+  </script>
+
+  <style>
+    body { font-family: 'Pretendard', sans-serif; background-color: #f1f5f9; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; border-radius: 2px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    .matrix-bg {
+      background-image: 
+        linear-gradient(to right, rgba(0,0,0,0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0,0,0,0.05) 1px, transparent 1px);
+      background-size: 50% 50%;
+    }
+  </style>
+</head>
+<body>
+  <div id="root" class="min-h-screen w-full flex flex-col"></div>
+
+  <script type="text/babel" data-type="module">
+    import React, { useState, useMemo, useEffect } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import {
+      Brain, Activity, Bone, AlertCircle, Trophy, Shield, 
+      LayoutGrid, HeartPulse, Flame, Calendar, BatteryCharging, 
+      Zap, Target, ArrowUpDown, ArrowLeft, ChevronUp, ChevronDown, 
+      CheckCircle2, ShieldAlert, X, TrendingUp, TrendingDown, Info, HelpCircle
+    } from 'lucide-react';
+    import {
+      CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
+      ScatterChart, Scatter, XAxis, YAxis, ZAxis, ReferenceArea, ReferenceLine,
+      RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Legend
+    } from 'recharts';
+
+    // ==========================================
+    // 1. DATA GENERATION & DICTIONARY
+    // ==========================================
+    const TEAM_NAME = '서울대동초등학교';
+    const CURRENT_DATE = '2026-05-19';
+    const POSITIONS = ['FW', 'MF', 'DF', 'GK'];
+
+    const POS_MAP = {
+      '신지율': 'MF', '박정환': 'DF', '이유찬': 'FW', '오승유': 'MF',
+      '김민섭': 'FW', '이호균': 'DF', '이서준': 'MF', '박건': 'DF',
+      '임효우': 'MF', '방준혁': 'GK', '안진우': 'FW', '김승환': 'MF',
+      '염연우': 'MF'
+    };
+
+    window.MENTAL_INFO = {
+      tension: { title: '수행불안(긴장)', category: 'performance', desc: '압박 상황에서도 마음을 정리하고 플레이를 이어가는 힘입니다.', context: '경기 전후로 발생하는 압박감과 불안감을 스스로 인지하고 통제합니다.' },
+      focus: { title: '자기조절 집중력', category: 'performance', desc: '감정과 충동이 흔들릴 때 다시 해야 할 것에 집중하는 힘입니다.', context: '감정이 격해지더라도 팀 전술적 원칙과 포지션을 끝까지 책임집니다.' },
+      matchStab: { title: '경기 안정성', category: 'performance', desc: '긴장 속에서도 플레이 흐름을 유지하는 능력입니다.', context: '실수 직후, 강한 압박을 받을 때, 경기 템포가 빨라질 때 흔들리지 않습니다.' },
+      failRec: { title: '실패 후 회복력', category: 'performance', desc: '치명적인 실책 등 거대한 실패 상황에 직면했을 때 심리적 붕괴를 막는 강인함입니다.', context: '결정적 실점 관여, 패배 직전 위기 상황에서도 투지를 잃지 않고 템포를 살립니다.' },
+      recovery: { title: '실수 후 회복력', category: 'performance', desc: '실수 뒤 감정에 오래 머물지 않고 다시 경기로 돌아오는 힘입니다.', context: '경기 중 패스 미스나 턴오버 후 즉시 다음 수비나 임무로 전환합니다.' },
+      
+      support: { title: '지원환경(도움)', category: 'stability', desc: '어려움이 생겼을 때, 주변(코치, 부모, 동료)의 도움을 적절히 구하는 능력입니다.', context: '경기 결과보다 과정과 감정을 소통하며 심리적 지지를 얻습니다.' },
+      mentalStab: { title: '심리 안정성', category: 'stability', desc: '감정 변화와 스트레스 속에서도 마음의 균형을 찾는 능력입니다.', context: '실점 직후, 벤치 반응이나 관중 소음이 신경 쓰일 때 정서적 흔들림을 제어합니다.' },
+      indep: { title: '평가 독립성', category: 'stability', desc: '타인의 평가보다 자신의 기준으로 플레이를 유지하는 능력입니다.', context: '부모, 코치, 동료의 반응에 흔들리지 않고 내 역할과 플레이 원칙을 지킵니다.' },
+      adapt: { title: '주위 적응력', category: 'stability', desc: '새로운 환경과 팀 상황에 적응하는 능력입니다.', context: '포지션 변화, 새로운 팀 분위기, 지시 변화 속에서 혼란 없이 자연스럽게 녹아듭니다.' },
+      
+      prep: { title: '경기 준비 능력', category: 'attitude', desc: '목표 설정과 이미지 트레이닝처럼 경기 전 준비의 질을 의미합니다.', context: '경기 전 루틴을 철저히 수행하며 신체적/심리적으로 완벽히 대비합니다.' },
+      selfLearn: { title: '자기조절 학습', category: 'attitude', desc: '훈련을 스스로 계획하고 개선하려는 학습 태도입니다.', context: '훈련 목표를 명확히 설정하고 자신의 플레이를 돌아보며 다음 연습으로 연결합니다.' },
+      imagery: { title: '심상 훈련 활용', category: 'attitude', desc: '경기 장면을 머릿속으로 그리며 준비하는 능력입니다.', context: '침투 타이밍, 돌파, 슈팅 전후 장면을 실제 상황 전에 머릿속으로 생생히 재생합니다.' },
+      attitude: { title: '훈련 태도', category: 'attitude', desc: '훈련에 대한 몰입과 지속적인 노력 태도입니다.', context: '힘든 체력 훈련이나 컨디션이 좋지 않은 날에도 기본 집중력과 실행력을 유지합니다.' }
+    };
+
+    window.MENTAL_CATEGORIES = [
+      { id: 'all', label: '전체 보기' },
+      { id: 'performance', label: '🔥 실전 퍼포먼스' },
+      { id: 'stability', label: '🧘‍♂️ 심리 안정' },
+      { id: 'attitude', label: '💪 준비 및 태도' }
+    ];
+
+    window.KPI_INFO = {
+      availability: { title: '팀 종합 컨디션', desc: '선수단 전체가 오늘 훈련이나 경기를 무리 없이 소화할 수 있는지를 보여주는 평균 몸 상태 점수입니다. (100점 만점)', criteria: '선수 개개인의 근육 피로도, 최근 훈련 부하량(얼마나 뛰었는지), 수면 및 회복 상태 데이터를 시스템이 종합하여 평균을 낸 수치입니다. 훈련 강도 혹은 일정 조절과 관련이 있습니다.' },
+      growth: { title: '급성장기 부상 위험군', desc: '현재 키가 급격히 자라는 시기에 있어, 뼈와 근육의 불균형(밸런스 악화)로 인한 성장통이나 부상 위험이 높은 선수들의 수입니다.', criteria: '선수들의 정기적인 신체 측정치(키, 체중의 변화 속도)를 분석해 급성장기 진입 여부를 파악합니다. 이 명단에 있는 선수들은 무리한 점프나 스프린트 훈련 시 부하 조절이 필요합니다.' },
+      mgi: { title: '팀 멘탈 평균', desc: '선수단의 전반적인 스트레스, 자신감, 심리적 피로도 등 \'정신적인 준비 상태\'를 나타냅니다. (6점 만점)', criteria: '선수들의 멘탈 유형 평가를 바탕으로 평균 점수를 냈습니다. 점수가 4.2보다 낮다면 팀 분위기 환기나 가벼운 선수 개별 면담이 필요하다는 신호입니다.' },
+      risk: { title: '피로·부상위험 관리군', desc: '피로 누적이 심각하거나 신체적 부상 징후가 발견되어, 훈련 강도 조절 및 열외가 필요한 선수들의 수입니다.', criteria: '초음파 검사 등 메디컬 리포트 결과와 누적된 훈련 데이터를 종합해 부상 위험 한계치를 넘은 선수를 자동 분류합니다. 이 그룹의 선수들은 팀훈련, 개인운동 등에 대해서 세밀하게 확인 후 관리할 것을 권장합니다.' },
+      action_ready: { title: '경기 투입 양호 (추천 명단)', desc: '신체적인 피로가 없고 심리적으로도 안정되어 있어, 당장 실전 경기나 강도 높은 훈련에 투입하더라도 최상의 퍼포먼스를 기대할 수 있는 선수 명단입니다.', criteria: '시스템에서 산출한 \'투입 양호도(Coach Score)\'가 가장 높은 상위 선수들입니다. 이 점수는 선수의 피지컬 컨디션 준비도(60%)와 멘탈 퍼포먼스(MGI) 점수(40%)를 종합적으로 융합하여 계산됩니다. 즉, 몸과 마음의 준비가 팀 내에서 가장 완벽한 상태임을 의미합니다.' },
+      action_rest: { title: '휴식 고려 추천 (위험 명단)', desc: '현재 누적된 신체 피로도가 높거나 초음파 검사 상 관절/건 등에 부상 징후(부하)가 발견되어, 즉각적인 휴식과 회복 관리가 필요한 선수 명단입니다.', criteria: '초음파 데이터 기반의 \'신체 부하 위험도\'와 스트레스 지수 기반의 \'피로 누적도\'를 감점 요소로 반영한 \'컨디션 준비도(Availability)\' 점수가 가장 낮은 하위 선수들을 선별합니다. 이 명단에 포함된 선수는 무리한 출전을 피하고 회복 중심의 세션을 진행하는 것이 강력히 권장됩니다.' },
+      action_growth: { title: '성장 여력 TOP 3', desc: '팀 내에서 앞으로 신체가 더 자랄 수 있는 잠재력(남은 키 성장 여력)이 가장 크게 남아있는 유망 선수 3명의 명단입니다.', criteria: '선수의 현재 신장과 의학적 데이터(뼈나이 등)를 기반으로 산출된 \'예측 성인 신장(PAH, Predicted Adult Height)\' 간의 차이를 계산합니다. 앞으로 더 자랄 수 있는 \'남은 성장량(cm)\'이 가장 큰 순서대로 상위 3명을 선별합니다. 당장의 피지컬이나 퍼포먼스보다는 장기적인 시각에서 신체 밸런스 변화와 성장통(PHV 등)을 주의 깊게 관찰하고 관리해야 하는 대상입니다.' }
+    };
+
+    window.MENTAL_KPI_INFO = {
+      mgi: { title: 'MGI 평균 (Mental Growth Index)', desc: '선수의 전반적인 심리적 안정감, 훈련 몰입도, 실전 대처 능력을 종합적으로 평가한 평균 점수입니다. (6점 만점)', criteria: '핵심 5대 지표와 세부 8대 지표의 설문 결과를 종합하여 산출합니다.\n\n• 4.5점 이상: 우수 (안정)\n• 4.0~4.4점: 양호\n• 3.0~3.9점: 보통 (주의)\n• 3.0점 미만: 집중 관리 필요 (위험)' },
+      tension: { title: '수행불안 (긴장관리)', desc: '시합 등 압박감이 큰 상황에서 발생할 수 있는 긴장감과 불안감을 스스로 통제하고 평정심을 유지하는 능력입니다.', criteria: '"경기 전 긴장해서 잠을 못 잔다", "실수할까 봐 두렵다" 등의 문항을 통해 부정적 감정의 통제 수준을 측정합니다. 점수가 낮을수록 실전에서 몸이 경직될 확률이 높습니다.' },
+      support: { title: '지원환경 (도움 구하기)', desc: '어려움에 처했을 때 감독, 코치, 부모님, 팀 동료 등 주변으로부터 정서적/기술적 지지를 구하고 이를 긍정적으로 받아들이는 정도입니다.', criteria: '"코치님과 소통이 편하다", "부모님은 내 결과를 압박하지 않는다" 등의 응답으로 측정합니다. 이 수치가 낮으면 혼자 고립감을 느끼고 슬럼프 극복이 지연될 수 있습니다.' },
+      prep: { title: '경기 준비 능력', desc: '시합 전날부터 킥오프 직전까지 최상의 컨디션을 만들기 위해 자신만의 루틴을 계획하고 실행하는 능동적 준비성입니다.', criteria: '목표 설정, 수면/식단 관리, 개인 루틴 수행 여부를 측정합니다. 점수가 높을수록 경기력 기복이 적고 안정적인 퍼포먼스를 보여줍니다.' },
+      recovery: { title: '실수 후 회복력', desc: '경기 중 패스 미스나 턴오버 등 일상적인 실수를 저지른 직후, 부정적인 감정을 빠르게 털어내고 다음 플레이(수비 전환 등)에 즉각 집중하는 능력입니다.', criteria: '"실수 후 계속 그 장면이 떠오른다", "미스 후 위축된다" 등의 문항을 역산하여 평가합니다. 점수가 낮으면 한 번의 실수 후 연속적인 실책이 발생할 확률이 큽니다.' },
+      focus: { title: '자기조절 집중력', desc: '경기장 내외의 방해 요소(관중 소음, 심판 판정, 상대 도발 등)나 감정적 충동에 흔들리지 않고 현재 자신이 해야 할 역할(포지셔닝, 전술)에 몰입하는 힘입니다.', criteria: '불리한 판정이나 흥분되는 상황에서 평정심을 유지하는 빈도를 측정합니다. 점수가 낮으면 경고 누적, 불필요한 파울, 전술 이탈이 잦을 수 있습니다.' },
+      matchStab: { title: '경기 안정성', desc: '경기 템포가 급격히 빨라지거나 상대방의 강한 압박이 들어오는 등 \'변수가 많은 실전 상황\' 속에서도 평소 훈련한 대로 일관된 플레이를 펼치는 능력입니다.', criteria: '실전과 훈련에서의 퍼포먼스 차이를 묻는 문항으로 산출합니다. 수치가 낮을 경우 훈련에서는 잘하지만 실전에서 제 기량을 발휘하지 못하는 \'새가슴\' 성향일 가능성을 확인해야 합니다.' },
+      mentalStab: { title: '심리 안정성', desc: '실점, 벤치의 지적, 동료와의 충돌 등 외부 스트레스 요인이 발생했을 때 내면의 정서적 흔들림(분노, 좌절, 억울함)을 제어하고 원래의 상태로 되돌리는 능력입니다.', criteria: '경기 중 감정 기복의 폭과 회복 속도를 측정합니다. 이 수치가 낮으면 특정 부정적 이벤트 이후 남은 시간 동안 경기력이 급감할 수 있습니다.' },
+      indep: { title: '평가 독립성', desc: '타인(부모님, 감독님, 관중)의 시선이나 비판, 경기 결과에 지나치게 얽매이지 않고, 스스로 설정한 플레이 원칙과 기준에 따라 당당하게 플레이하는 성향입니다.', criteria: '타인의 평가에 대한 민감도 문항으로 측정합니다. 점수가 낮을수록 벤치 눈치를 보거나, 실수에 대한 두려움으로 과도하게 이타적이고 소극적인(안전 위주) 플레이를 할 수 있습니다.' },
+      selfLearn: { title: '자기조절 학습', desc: '코치의 일방적인 지시에만 의존하지 않고, 훈련의 목적을 이해하며 부족한 점을 스스로 파악해 개선하려는 주도적인 태도입니다.', criteria: '개인 훈련 계획 수립, 피드백의 능동적 수용 및 적용 여부를 평가합니다. 선수의 장기적인 성장 잠재력(우상향 여부)을 가늠하는 가장 핵심적인 지표 중 하나입니다.' },
+      imagery: { title: '심상 훈련 활용', desc: '실전에서 벌어질 다양한 상황(침투 패스, 슈팅 코스, 상대 수비 패턴 등)을 머릿속으로 구체적이고 생생하게 시뮬레이션하여 뇌와 근육을 미리 적응시키는 기술입니다.', criteria: '이미지 트레이닝의 빈도와 선명도를 측정합니다. 이 능력이 높으면 처음 겪는 실전 상황이나 찰나의 순간에서도 당황하지 않고 반응(판단) 속도가 매우 빠릅니다.' },
+      adapt: { title: '주위 적응력', desc: '낯선 경기장, 급작스러운 포지션 변경, 날씨 변화 등 새롭고 예기치 못한 환경이나 지시가 주어졌을 때 혼란 없이 빠르게 녹아드는 유연성입니다.', criteria: '변화에 대한 스트레스 반응과 대처 속도를 평가합니다. 다양한 전술 변화나 멀티 포지션을 소화해야 하는 선수에게 매우 중요한 수치입니다.' },
+      failRec: { title: '실패 후 회복력', desc: '단순한 실수를 넘어 결정적인 실점에 관여하거나 팀이 대패하는 등 \'치명적이고 거대한 실패\'를 겪었을 때, 완전히 무너지지 않고 끝까지 경기에 임하는 회복 탄력성입니다.', criteria: '극단적인 위기 상황에서의 심리적 붕괴 방어 및 투쟁심을 측정합니다. 팀의 중심을 잡아줘야 할 주장이나 코어 그룹 선수에게 필수적인 멘탈리티입니다.' },
+      attitude: { title: '훈련 태도', desc: '컨디션이 좋지 않거나 체력적으로 힘든 강도 높은 훈련 세션에서도 불평 없이 기본기와 집중력을 잃지 않고 몰입하는 성실함입니다.', criteria: '매 훈련 세션에 임하는 자세와 지속 가능성을 평가합니다. 수치가 낮을 경우 훈련 분위기를 저해하거나 훈련 중 부상 위험이 높아질 수 있어 면담이 필요합니다.' }
+    };
+
+    const calculateCoachMetrics = (physical, mental, stageText, boneAgeDecimal, baseAvail) => {
+      let availability = baseAvail;
+      if (physical.riskLevel.fatigueRisk === '위험') availability -= 10;
+      if (physical.riskLevel.phyLoadRisk === '위험') availability -= 15;
+      if (physical.riskLevel.phyLoadRisk === '주의') availability -= 5;
+      availability = Math.max(0, Math.min(100, availability));
+
+      let coachScore = (mental.mgi * 10) * 0.4 + availability * 0.6; 
+      
+      let baseStageScore = stageText.includes('급성장') ? 5 : (stageText.includes('완성') ? 8 : 2);
+      let stageScore = baseStageScore + (boneAgeDecimal - Math.floor(boneAgeDecimal)) * 1.5;
+      stageScore = Math.max(0, Math.min(10, stageScore));
+
+      return { availability: Math.round(availability), coachScore: Math.round(coachScore), stageText, stageScore: Number(stageScore.toFixed(1)) };
+    };
+
+    // 제공된 실제 데이터 (13명)
+    const RAW_PLAYERS = [
+      { name: '신지율', height: 148.8, weight: 37.7, mgi: 3.7, tension: 3.5, support: 4, prep: 4.7, recovery: 3, focus: 3.8, matchStab: 2.8, mentalStab: 5.2, indep: 3.2, selfLearn: 4.3, imagery: 5, adapt: 4, failRec: 2.8, attitude: 5.7, stage: 'Pre-PHV', baYear: 11, baMonth: 6, pah: 174, usAchL: '양호', usAchR: '주의', usKneeL: '주의', usKneeR: '주의', usPlanL: '위험', usPlanR: '위험', stress: 32 },
+      { name: '박정환', height: 167.8, weight: 73.4, mgi: 4.3, tension: 4.8, support: 5.2, prep: 4.2, recovery: 3.7, focus: 4.7, matchStab: 4.5, mentalStab: 5.4, indep: 4.8, selfLearn: 4.3, imagery: 4.1, adapt: 5.2, failRec: 4.5, attitude: 4.7, stage: 'Stage 2', baYear: 13, baMonth: 0, pah: 175, usAchL: '주의', usAchR: '양호', usKneeL: '주의', usKneeR: '주의', usPlanL: '양호', usPlanR: '양호', stress: 19 },
+      { name: '이유찬', height: 156.5, weight: 42.2, mgi: 5.1, tension: 4.4, support: 4.8, prep: 4.8, recovery: 5.6, focus: 5.5, matchStab: 4.7, mentalStab: 5.6, indep: 5.5, selfLearn: 4.8, imagery: 4.9, adapt: 4.8, failRec: 4.5, attitude: 6, stage: 'Stage 1', baYear: 11, baMonth: 4, pah: 179, usAchL: '양호', usAchR: '주의', usKneeL: '주의', usKneeR: '주의', usPlanL: '양호', usPlanR: '양호', stress: 21 },
+      { name: '오승유', height: 154.8, weight: 44.5, mgi: 3.5, tension: 2.3, support: 4.6, prep: 4.4, recovery: 3.7, focus: 3.5, matchStab: 1.8, mentalStab: 3.2, indep: 3.8, selfLearn: 4.5, imagery: 4.3, adapt: 4.6, failRec: 1.7, attitude: 4.7, stage: 'Stage 1', baYear: 11, baMonth: 8, pah: 181, usAchL: '양호', usAchR: '위험', usKneeL: '주의', usKneeR: '양호', usPlanL: '양호', usPlanR: '위험', stress: 15 },
+      { name: '김민섭', height: 147, weight: 32.5, mgi: 3.8, tension: 3.6, support: 3.8, prep: 3.8, recovery: 3.4, focus: 4.5, matchStab: 3.7, mentalStab: 4.2, indep: 3, selfLearn: 3.5, imagery: 4.1, adapt: 3.8, failRec: 3.7, attitude: 5.3, stage: 'Pre-PHV', baYear: 11, baMonth: 4, pah: 178, usAchL: '양호', usAchR: '양호', usKneeL: '양호', usKneeR: '양호', usPlanL: '주의', usPlanR: '위험', stress: 19 },
+      { name: '이호균', height: 152.5, weight: 42.5, mgi: 5.1, tension: 4.8, support: 5.2, prep: 5.6, recovery: 4.7, focus: 5.3, matchStab: 4.7, mentalStab: 5.8, indep: 5, selfLearn: 5.7, imagery: 5.6, adapt: 5.2, failRec: 4.5, attitude: 5.7, stage: 'Stage 1', baYear: 12, baMonth: 9, pah: 174.5, usAchL: '주의', usAchR: '양호', usKneeL: '주의', usKneeR: '주의', usPlanL: '양호', usPlanR: '양호', stress: 15 },
+      { name: '이서준', height: 148.5, weight: 37.3, mgi: 5.4, tension: 5.2, support: 5.8, prep: 5.1, recovery: 5.9, focus: 5.5, matchStab: 5.3, mentalStab: 5.8, indep: 6, selfLearn: 5, imagery: 5.1, adapt: 5.8, failRec: 5, attitude: 6, stage: 'Pre-PHV', baYear: 11, baMonth: 7, pah: 172.5, usAchL: '주의', usAchR: '주의', usKneeL: '양호', usKneeR: '양호', usPlanL: '양호', usPlanR: '주의', stress: 17 },
+      { name: '박건', height: 145, weight: 35.3, mgi: 4.4, tension: 3.6, support: 5.2, prep: 4.8, recovery: 4.6, focus: 4.5, matchStab: 3.5, mentalStab: 4, indep: 5.5, selfLearn: 4.8, imagery: 4.9, adapt: 5.2, failRec: 3.5, attitude: 6, stage: 'Pre-PHV', baYear: 11, baMonth: 9, pah: 175.5, usAchL: '양호', usAchR: '양호', usKneeL: '양호', usKneeR: '양호', usPlanL: '주의', usPlanR: '양호', stress: 17 },
+      { name: '임효우', height: 153.9, weight: 41, mgi: 4.7, tension: 4.6, support: 6, prep: 4.8, recovery: 5.1, focus: 4.1, matchStab: 4, mentalStab: 4.4, indep: 6, selfLearn: 4.7, imagery: 4.9, adapt: 6, failRec: 4.5, attitude: 5.7, stage: 'Stage 1', baYear: 12, baMonth: 6, pah: 175, usAchL: '양호', usAchR: '양호', usKneeL: '위험', usKneeR: '주의', usPlanL: '위험', usPlanR: '위험', stress: 33 },
+      { name: '방준혁', height: 143.4, weight: 39.3, mgi: 3.8, tension: 3.8, support: 5.8, prep: 5.2, recovery: 2.7, focus: 3.7, matchStab: 4, mentalStab: 3.6, indep: 3.3, selfLearn: 5.2, imagery: 5.3, adapt: 5.8, failRec: 3.8, attitude: 5, stage: 'Pre-PHV', baYear: 11, baMonth: 2, pah: 171, usAchL: '양호', usAchR: '주의', usKneeL: '양호', usKneeR: '주의', usPlanL: '주의', usPlanR: '위험', stress: 34 },
+      { name: '안진우', height: 157.2, weight: 48.6, mgi: 5.8, tension: 5.8, support: 5.6, prep: 5.7, recovery: 5.9, focus: 5.8, matchStab: 6, mentalStab: 6, indep: 5.8, selfLearn: 5.5, imagery: 5.9, adapt: 5.6, failRec: 5.7, attitude: 5.7, stage: 'Stage 1', baYear: 11, baMonth: 9, pah: 181, usAchL: '주의', usAchR: '주의', usKneeL: '양호', usKneeR: '양호', usPlanL: '주의', usPlanR: '주의', stress: 19 },
+      { name: '김승환', height: 147.1, weight: 36.1, mgi: 4.1, tension: 4.1, support: 4.8, prep: 4, recovery: 3.9, focus: 4.1, matchStab: 4.3, mentalStab: 4.8, indep: 3.8, selfLearn: 4.5, imagery: 3.9, adapt: 4.8, failRec: 3.7, attitude: 5.3, stage: 'Pre-PHV', baYear: 11, baMonth: 4, pah: 180, usAchL: '주의', usAchR: '주의', usKneeL: '위험', usKneeR: '위험', usPlanL: '주의', usPlanR: '주의', stress: 34 },
+      { name: '염연우', height: 143.4, weight: 32.3, mgi: 4.7, tension: 4.8, support: 5.6, prep: 4.8, recovery: 4.7, focus: 4.5, matchStab: 4.7, mentalStab: 5.8, indep: 4, selfLearn: 5, imagery: 4.6, adapt: 5.6, failRec: 4.3, attitude: 5.7, stage: 'Pre-PHV', baYear: 11, baMonth: 6, pah: 170, usAchL: '양호', usAchR: '주의', usKneeL: '양호', usKneeR: '주의', usPlanL: '양호', usPlanR: '주의', stress: 37 }
+    ];
+
+    const generateRealData = () => {
+      const data = [];
+      
+      RAW_PLAYERS.forEach((rp, idx) => {
+        const playerId = `P${String(idx+1).padStart(3, '0')}`;
+        const position = POS_MAP[rp.name] || 'MF';
+        
+        let fatigueRisk = '양호';
+        if (rp.stress > 30) fatigueRisk = '위험';
+        else if (rp.stress > 20) fatigueRisk = '주의';
+        
+        let usValues = [rp.usAchL, rp.usAchR, rp.usKneeL, rp.usKneeR, rp.usPlanL, rp.usPlanR];
+        let riskCount = usValues.filter(v => v === '위험').length;
+        let warnCount = usValues.filter(v => v === '주의').length;
+        
+        let phyLoadRisk = '양호';
+        if (riskCount >= 1 || warnCount >= 3) phyLoadRisk = '위험';
+        else if (warnCount >= 1) phyLoadRisk = '주의';
+
+        const boneAgeDecimal = rp.baYear + (rp.baMonth / 12);
+        const remainGrowth = Number((rp.pah - rp.height).toFixed(1));
+        
+        let stageText = 'Pre-PHV';
+        if (rp.stage.includes('Stage 1') || rp.stage.includes('Stage 2') || rp.stage.includes('PHV 0') || rp.stage.includes('PHV -1')) {
+          stageText = 'PHV (급성장)';
+        } else if (rp.stage.includes('Post') || rp.stage.includes('Stage 3') || rp.stage.includes('PHV +')) {
+          stageText = 'Post-PHV (완성)';
+        }
+
+        const currentMental = {
+          mgi: rp.mgi,
+          major: { tension: rp.tension, support: rp.support, prep: rp.prep, recovery: rp.recovery, focus: rp.focus },
+          detail: { matchStab: rp.matchStab, mentalStab: rp.mentalStab, indep: rp.indep, selfLearn: rp.selfLearn, imagery: rp.imagery, adapt: rp.adapt, failRec: rp.failRec, attitude: rp.attitude }
+        };
+
+        const currentPhysical = {
+          riskLevel: { phyLoadRisk, fatigueRisk, redSRisk: '양호' },
+          ultrasound: { achillesL: rp.usAchL, achillesR: rp.usAchR, kneeL: rp.usKneeL, kneeR: rp.usKneeR, plantarL: rp.usPlanL, plantarR: rp.usPlanR },
+          recoveryScore: Math.max(0, 100 - rp.stress)
+        };
+
+        let currentCoach = calculateCoachMetrics(currentPhysical, currentMental, stageText, boneAgeDecimal, Math.max(0, 100 - rp.stress));
+
+        data.push({
+          id: `${playerId}-${CURRENT_DATE}`,
+          date: CURRENT_DATE,
+          playerId, name: rp.name, position, height: rp.height, weight: rp.weight,
+          mental: currentMental, 
+          physical: currentPhysical,
+          growth: { boneAgeDecimal: Number(boneAgeDecimal.toFixed(2)), pah: rp.pah, remain: remainGrowth },
+          coach: currentCoach
+        });
+      });
+
+      return data;
+    };
+
+    const RAW_DATA = generateRealData();
+
+    // ==========================================
+    // 2. DATA PROCESSING HOOK
+    // ==========================================
+    function useSquadData() {
+      return useMemo(() => {
+        const players = RAW_DATA;
+        const calcAvg = (arr, keyFn) => Number((arr.reduce((sum, item) => sum + keyFn(item), 0) / arr.length).toFixed(1));
+        
+        const currentStats = {
+          availability: calcAvg(players, p => p.coach.availability),
+          mgiAvg: calcAvg(players, p => p.mental.mgi),
+          riskCount: players.filter(p => p.physical.riskLevel.fatigueRisk === '위험' || p.physical.riskLevel.phyLoadRisk === '위험').length,
+          growthSpurtCount: players.filter(p => p.coach.stageText === 'PHV (급성장)').length,
+          mentalMajor: {
+            tension: calcAvg(players, p => p.mental.major.tension),
+            support: calcAvg(players, p => p.mental.major.support),
+            prep: calcAvg(players, p => p.mental.major.prep),
+            recovery: calcAvg(players, p => p.mental.major.recovery),
+            focus: calcAvg(players, p => p.mental.major.focus),
+          }
+        };
+
+        const positions = POSITIONS.map(pos => {
+          const posPlayers = players.filter(p => p.position === pos);
+          if(posPlayers.length === 0) return null;
+          return {
+            position: pos,
+            loadAvg: posPlayers.filter(p => p.physical.riskLevel.phyLoadRisk === '위험').length,
+            mgiAvg: calcAvg(posPlayers, p => p.mental.mgi),
+            availAvg: calcAvg(posPlayers, p => p.coach.availability),
+            major: {
+              tension: calcAvg(posPlayers, p => p.mental.major.tension),
+              support: calcAvg(posPlayers, p => p.mental.major.support),
+              prep: calcAvg(posPlayers, p => p.mental.major.prep),
+              recovery: calcAvg(posPlayers, p => p.mental.major.recovery),
+              focus: calcAvg(posPlayers, p => p.mental.major.focus),
+            }
+          };
+        }).filter(Boolean);
+
+        return { players, stats: { current: currentStats }, positions };
+      }, []);
+    }
+
+    // ==========================================
+    // 3. UI COMPONENTS & UTILS
+    // ==========================================
+    const DisclaimerFooter = () => (
+      <div className="mt-8 pt-4 pb-6 border-t border-slate-200/60 w-full shrink-0">
+        <div className="max-w-6xl mx-auto px-4 text-[9px] text-slate-400 leading-relaxed text-left space-y-1 opacity-80">
+          <p>1. (주)주니어골든에이지는 IT 플랫폼 제공사이며, 의료기관, 스포츠평가기관이 아닙니다.</p>
+          <p>2. 플랫폼 내 리포트는 제휴 의료기관에서 측정된 데이터를 기반으로 스포츠관점에서 시각화된 정보이며, 절대적인 의학적 진단이나 치료를 대신하지 않습니다.</p>
+          <p>3. 실제 의료 검진(초음파 판독 등) 및 그에 따른 의학적 책임은 해당 행위를 직접 수행한 독립된 제휴 의료기관 소속 의료진에게 있습니다.</p>
+          <p>4. 본 플랫폼에 있는 스포츠 정보는 플랫폼 사용자의 이해를 돕기위한 참고정보로만 활용하도록 구성되어있습니다. (이해를 돕기 위해 변형된 부분도 있습니다)</p>
+        </div>
+      </div>
+    );
+
+    const getMentalRiskStatus = (score) => {
+      if (score >= 4.0) return { label: '안정', color: 'text-[#50AA6E]', bg: 'bg-[#50AA6E]/10', border: 'border-[#50AA6E]/30' };
+      if (score >= 3.0) return { label: '주의', color: 'text-[#fbbc04]', bg: 'bg-[#fbbc04]/10', border: 'border-[#fbbc04]/30' };
+      return { label: '위험', color: 'text-[#FA5A28]', bg: 'bg-[#FA5A28]/10', border: 'border-[#FA5A28]/30' };
+    };
+
+    const getSignalLight = (status) => {
+      if (status === '위험') return 'bg-[#FA5A28] shadow-[0_0_5px_#FA5A28]';
+      if (status === '주의') return 'bg-[#fbbc04] shadow-[0_0_5px_#fbbc04]';
+      return 'bg-[#50AA6E] shadow-[0_0_5px_#50AA6E]';
+    }
+
+    const ScoreBar = ({ label, score, colorClass, showLabel = true, maxScore = 100 }) => {
+      const widthPct = Math.min(100, Math.max(0, (score / maxScore) * 100));
+      return (
+        <div className="flex items-center gap-2">
+          {showLabel && <div className="w-14 text-right text-[11px] font-bold text-slate-500 truncate">{label}</div>}
+          <div className="flex-1 h-2 bg-slate-200 rounded-[2px] overflow-hidden">
+            <div className={`h-full ${colorClass} transition-all duration-700 ease-out`} style={{ width: `${widthPct}%` }}></div>
+          </div>
+          <div className="w-8 text-right text-[11px] font-black text-[#0b1c2d]">{score}점</div>
+        </div>
+      );
+    }
+
+    const KpiCard = ({ title, value, unit, desc, icon: Icon, color, onClick, onInfoClick }) => {
+      const colorMap = { 
+        blue: "text-[#78A0F0] bg-[#78A0F0]/10", 
+        red: "text-[#FA5A28] bg-[#FA5A28]/10", 
+        indigo: "text-[#AAA0FA] bg-[#AAA0FA]/10", 
+        amber: "text-[#d97706] bg-[#fbbc04]/10" 
+      };
+      return (
+        <div className={`bg-white rounded-[2px] p-3 border border-slate-200 shadow-sm flex flex-col justify-between h-full ${onClick ? 'cursor-pointer hover:border-[#78A0F0]/50 hover:shadow-md transition-all' : ''}`} onClick={onClick}>
+          <div className="flex justify-between items-start mb-2">
+            <div className="flex items-center gap-1 cursor-pointer group" onClick={(e) => { e.stopPropagation(); onInfoClick && onInfoClick(); }}>
+              <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-tight group-hover:text-[#78A0F0] transition-colors">{title}</h3>
+              {onInfoClick && <HelpCircle className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#78A0F0] transition-colors" />}
+            </div>
+            <div className={`p-1.5 rounded-[2px] ${colorMap[color]}`}><Icon className="w-3.5 h-3.5" /></div>
+          </div>
+          <div className="flex items-end gap-2 mb-1">
+            <div className="text-2xl font-black text-[#0b1c2d] leading-none">{value}<span className="text-xs text-slate-400 font-bold ml-0.5">{unit}</span></div>
+          </div>
+          {desc && <p className="text-[9px] font-bold text-slate-400 truncate">{desc}</p>}
+        </div>
+      );
+    };
+
+    const DotWithLabel = (props) => {
+      const { cx, cy, payload, onClick } = props;
+      let dotColor = "#cbd5e1";
+      if (payload.coach.coachScore >= 60 && payload.coach.stageScore < 5) dotColor = "#50AA6E"; 
+      else if (payload.coach.coachScore >= 60 && payload.coach.stageScore >= 5) dotColor = "#78A0F0"; 
+      else if (payload.coach.coachScore < 60 && payload.coach.stageScore < 5) dotColor = "#fbbc04"; 
+      else if (payload.coach.coachScore < 60 && payload.coach.stageScore >= 5) dotColor = "#FA5A28"; 
+
+      return (
+        <g onClick={() => onClick && onClick(payload.playerId)} style={{ cursor: 'pointer' }}>
+          <circle cx={cx} cy={cy} r={7} fill={dotColor} stroke="#fff" strokeWidth={2} className="drop-shadow-md" />
+          <text x={cx} y={cy + 18} textAnchor="middle" fill="#0f172a" fontSize={11} fontWeight="900" stroke="#ffffff" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">{payload.name}</text>
+        </g>
+      );
+    };
+
+    const MatrixTooltip = ({ active, payload }) => {
+      if (active && payload && payload.length) {
+        const data = payload[0].payload;
+        return (
+          <div className="bg-[#0b1c2d]/95 backdrop-blur-sm text-white p-3 rounded-[2px] shadow-xl border border-slate-700 z-[100] min-w-[140px] pointer-events-none">
+            <p className="font-black text-sm flex justify-between items-center mb-2 pb-1 border-b border-slate-700">
+              {data.name} <span className="text-[10px] bg-white/20 px-1.5 py-0.5 rounded-[2px] text-slate-300">{data.position}</span>
+            </p>
+            <div className="space-y-1.5">
+              <ScoreBar label="투입 양호도" score={data.coach.coachScore} colorClass="bg-[#78A0F0]" maxScore={100} />
+              <ScoreBar label="컨디션 준비도" score={data.coach.availability} colorClass="bg-[#50AA6E]" maxScore={100} />
+              <ScoreBar label="멘탈 평균" score={data.mental.mgi} colorClass="bg-[#AAA0FA]" maxScore={6} />
+            </div>
+            <p className="text-[10px] text-[#fbbc04] font-bold mt-3 text-center bg-white/10 py-1 rounded-[2px]">클릭하여 상세 정보 확인</p>
+          </div>
+        );
+      }
+      return null;
+    };
+
+    const ActionListCard = ({ title, players, valueKey, unit, isWarning=false, onPlayerClick, onInfoClick }) => {
+      const getValue = (obj, path) => path.split('.').reduce((o, i) => o[i], obj);
+      return (
+        <div className="bg-slate-50 rounded-[2px] p-2.5 border border-slate-100 flex flex-col">
+          <div className="flex justify-between items-center mb-2">
+            <h4 className={`font-black text-[11px] flex items-center gap-1 ${isWarning ? 'text-[#FA5A28]' : 'text-[#0b1c2d]'}`}>
+               {isWarning ? <Flame className="w-3 h-3"/> : <Target className="w-3 h-3 text-[#78A0F0]"/>} {title}
+            </h4>
+            {onInfoClick && (
+              <div className="cursor-pointer group p-1 -m-1" onClick={(e) => { e.stopPropagation(); onInfoClick(); }}>
+                <HelpCircle className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#78A0F0] transition-colors" />
+              </div>
+            )}
+          </div>
+          <ul className="space-y-1.5 flex flex-col justify-center">
+            {players.map((p, idx) => {
+              const val = getValue(p, valueKey);
+              return (
+                <li key={p.playerId} onClick={() => onPlayerClick(p.playerId)} className="flex justify-between items-center bg-white px-2 py-1 rounded-[2px] shadow-sm text-xs cursor-pointer hover:border-[#78A0F0]/40 border border-transparent transition-colors">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-[#78A0F0] text-[11px] hover:underline">{p.name}</span>
+                    <span className="text-[9px] text-slate-400">{p.position}</span>
+                  </div>
+                  <span className={`font-black text-[11px] ${isWarning ? 'text-[#FA5A28]' : 'text-[#78A0F0]'}`}>
+                    {typeof val === 'number' ? val.toFixed(1) : val}{unit}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      );
+    }
+
+    const MATRIX_INFO = {
+      matrix_ready: { 
+        title: '투입가능 그룹', color: 'text-[#50AA6E]', bg: 'bg-[#50AA6E]/10', border: 'border-[#50AA6E]/20', textInfo: 'text-slate-700', icon: Target, 
+        char: '당장의 컨디션은 좋아 경기 출전이 가능하지만, 한창 성장이 진행 중이므로 출전 시간(Minutes)과 부하 조절이 반드시 필요한 유망 자원.', 
+        point: '• 성장: 급성장기(PHV) 이전이거나 한창 진행 중(성장판이 열려있고 뼈와 근육의 성장 속도 차이가 존재).\n• 피지컬: 현재 통증이나 누적 피로는 없으나, 과도한 출전 시 성장통(오스굿씨 병 등)이나 구조적 부상으로 직결될 리스크가 있음.\n• 멘탈: 출전 의지가 강하고 긍정적인 심리 상태를 유지하고 있음.' 
+      },
+      matrix_core: { 
+        title: '최적퍼포먼스 그룹', color: 'text-[#78A0F0]', bg: 'bg-[#78A0F0]/10', border: 'border-[#78A0F0]/20', textInfo: 'text-slate-700', icon: Trophy, 
+        char: '신체 성장이 안정화되었고 피로도가 낮아 제약 없이 100% 풀타임 가동이 가능한 팀의 핵심 전력.', 
+        point: '• 성장: 급성장기(PHV)를 통과했거나 성장 안정기에 접어들어 밸런스 붕괴 위험이 적음.\n• 피지컬: HRV(심박변이도) 및 체성분(BWA) 지표 상 피로도가 낮고 부상 위험이 없음. 고강도 전술 훈련 및 경기 소화 가능.\n• 멘탈: 심리적 안정감과 자신감이 최고조에 달해 있으며, 경기 퍼포먼스에 대한 멘탈 스코어가 최상위권.' 
+      },
+      matrix_growth: { 
+        title: '지연성장 관리 그룹', color: 'text-[#d97706]', bg: 'bg-[#fbbc04]/10', border: 'border-[#fbbc04]/30', textInfo: 'text-slate-700', icon: TrendingUp, 
+        char: '생물학적 성숙이 더디거나 신체적 약점이 있어, 당장의 경기 투입보다는 긴 호흡의 신체 밸런스 향상과 기초 피지컬 육성에 집중해야 하는 그룹.', 
+        point: '• 성장: 체격이 작고 성숙이 늦은 만기 성숙자(Late Maturer)이거나, 성장에 필요한 에너지가 고갈되지 않도록 세심한 관리가 필요한 단계.\n• 피지컬: 근력/근지구력이 동년배(조기 성숙자) 대비 부족하거나 회복력이 떨어짐. 퍼포먼스 훈련보다는 기초 근력 강화와 코어 밸런스 훈련 중심.\n• 멘탈: 신체적 열세나 출전 기회 부족으로 인해 심리적으로 위축되거나 스트레스 지수가 높을 수 있어, 장기적 비전을 제시하는 멘탈 케어 필수.' 
+      },
+      matrix_care: { 
+        title: '과부하 관리 그룹', color: 'text-[#FA5A28]', bg: 'bg-[#FA5A28]/10', border: 'border-[#FA5A28]/20', textInfo: 'text-slate-700', icon: HeartPulse, 
+        char: '신체적 성장은 안정세에 있으나, 누적된 피로나 근육 데미지로 인해 즉각적인 회복(Recovery)과 훈련 강도 하향이 시급한 그룹.', 
+        point: '• 성장: 성장은 어느 정도 완성 단계이거나 안정세.\n• 피지컬: 잦은 출전과 고강도 훈련으로 근육 피로도가 극심하거나 경미한 통증을 안고 있음. 즉각적인 메디컬 체크 및 적극적 휴식(Active Recovery) 필요.\n• 멘탈: 지속된 피로와 과부하로 인해 번아웃(Burnout) 기미가 보이거나 경기 집중력이 현저히 저하된 상태.' 
+      }
+    };
+
+
+    // ==========================================
+    // 4. PLAYER DETAIL PAGE (선수 개별 상세)
+    // ==========================================
+    const PlayerDetail = ({ player, onBack }) => {
+      const [selectedMental, setSelectedMental] = useState(null);
+      const [mentalCategoryFilter, setMentalCategoryFilter] = useState('all');
+
+      const remain = player.growth.pah - player.height;
+      const baYear = Math.floor(player.growth.boneAgeDecimal);
+      const baMonth = Math.round((player.growth.boneAgeDecimal % 1) * 12);
+
+      const majorMental = Object.entries(player.mental.major).map(([key, val]) => ({ key, name: window.MENTAL_INFO[key].title, score: val }));
+      const detailMental = Object.entries(player.mental.detail).map(([key, val]) => ({ key, name: window.MENTAL_INFO[key].title, score: val }));
+
+      const allMental = [...majorMental, ...detailMental].sort((a, b) => b.score - a.score);
+      const topStrengths = allMental.slice(0, 2);
+      const bottomWeaknesses = allMental.slice(-2).reverse(); // 최하위 2개
+
+      const filteredMentalList = allMental.filter(item => mentalCategoryFilter === 'all' || window.MENTAL_INFO[item.key].category === mentalCategoryFilter);
+
+      const radarData = [
+        { subject: '긴장관리', value: player.mental.major.tension, fullMark: 6 },
+        { subject: '지원환경', value: player.mental.major.support, fullMark: 6 },
+        { subject: '준비능력', value: player.mental.major.prep, fullMark: 6 },
+        { subject: '실수회복', value: player.mental.major.recovery, fullMark: 6 },
+        { subject: '집중조절', value: player.mental.major.focus, fullMark: 6 },
+      ];
+
+      return (
+        <div className="fixed inset-0 bg-[#f1f5f9] z-50 flex flex-col overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+          <header className="bg-[#0b1c2d] text-white h-14 flex items-center px-4 sticky top-0 z-50 shadow-md">
+            <button onClick={onBack} className="p-2 hover:bg-white/10 rounded-[2px] transition-colors mr-3">
+              <ArrowLeft className="w-5 h-5 text-slate-300" />
+            </button>
+            <div className="flex items-baseline gap-3">
+              <h2 className="text-xl font-black">{player.name}</h2>
+              <span className="text-xs bg-white/20 px-2 py-0.5 rounded-[2px] font-bold text-slate-200">{player.position}</span>
+              <span className="text-[10px] text-slate-400">| {TEAM_NAME}</span>
+            </div>
+          </header>
+
+          <main className="p-4 lg:p-6 flex flex-col flex-1">
+            <div className="max-w-5xl mx-auto space-y-4 w-full">
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* 1. 성장 정보 */}
+                <div className="bg-white rounded-[2px] shadow-sm border border-slate-200 p-4 flex flex-col justify-between">
+                  <h3 className="text-sm font-black text-[#0b1c2d] flex items-center gap-1.5 mb-4 border-b border-slate-100 pb-2">
+                    <Bone className="w-4 h-4 text-[#fbbc04]" /> 바이오밴딩 (성장 및 예측)
+                  </h3>
+                  <div className="grid grid-cols-3 gap-2 mb-4 text-center">
+                    <div className="bg-slate-50 p-2 rounded-[2px]">
+                      <div className="text-[10px] text-slate-500 font-bold mb-1">성장단계</div>
+                      <div className="text-xs font-black text-[#d97706]">{player.coach.stageText}</div>
+                    </div>
+                    <div className="bg-slate-50 p-2 rounded-[2px]">
+                      <div className="text-[10px] text-slate-500 font-bold mb-1">뼈나이</div>
+                      <div className="text-xs font-black text-[#0b1c2d]">{baYear}년 {baMonth}월</div>
+                    </div>
+                    <div className="bg-slate-50 p-2 rounded-[2px]">
+                      <div className="text-[10px] text-slate-500 font-bold mb-1">남은 여지</div>
+                      <div className="text-xs font-black text-[#FA5A28]">{remain.toFixed(1)}cm</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 text-right text-[10px] font-bold text-slate-400">현재 <br/><span className="text-sm font-black text-[#0b1c2d]">{player.height.toFixed(1)}</span></div>
+                    <div className="flex-1 h-3 bg-slate-100 rounded-[2px] overflow-hidden flex">
+                      <div className="h-full bg-slate-800" style={{width: `${(player.height/195)*100}%`}}></div>
+                      <div className="h-full bg-[#fbbc04]" style={{width: `${(remain/195)*100}%`}}></div>
+                    </div>
+                    <div className="w-12 text-left text-[10px] font-bold text-slate-400">예상 <br/><span className="text-sm font-black text-[#0b1c2d]">{player.growth.pah.toFixed(1)}</span></div>
+                  </div>
+                </div>
+
+                {/* 2. 피지컬 정보 */}
+                <div className="bg-white rounded-[2px] shadow-sm border border-slate-200 p-4">
+                  <h3 className="text-sm font-black text-[#0b1c2d] flex items-center gap-1.5 mb-4 border-b border-slate-100 pb-2">
+                    <BatteryCharging className="w-4 h-4 text-[#50AA6E]" /> 피지컬 컨디션 준비도 & 부상 위험도
+                  </h3>
+                  
+                  <div className="mb-4">
+                    <ScoreBar label="컨디션 준비도" score={player.coach.availability} maxScore={100} colorClass={player.coach.availability < 60 ? 'bg-[#FA5A28]' : player.coach.availability < 80 ? 'bg-[#fbbc04]' : 'bg-[#50AA6E]'} />
+                  </div>
+
+                  <div className="mb-3">
+                    <div className="text-[10px] font-bold text-slate-400 mb-1.5 flex justify-between">
+                      <span>관절/건 부상 위험도 (초음파)</span>
+                      <span className="flex gap-2">
+                        <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-[#50AA6E]"></div> 안정</span>
+                        <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-[#fbbc04]"></div> 주의</span>
+                        <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-[#FA5A28]"></div> 위험</span>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="bg-slate-50 border border-slate-100 rounded-[2px] py-2 flex flex-col items-center">
+                        <span className="text-[10px] font-bold text-slate-600 mb-1.5">무릎 (슬개건)</span>
+                        <div className="flex gap-3">
+                           <div className="flex flex-col items-center"><span className="text-[8px] text-slate-400 mb-0.5">L</span><div className={`w-3 h-3 rounded-full ${getSignalLight(player.physical.ultrasound.kneeL)}`}></div></div>
+                           <div className="flex flex-col items-center"><span className="text-[8px] text-slate-400 mb-0.5">R</span><div className={`w-3 h-3 rounded-full ${getSignalLight(player.physical.ultrasound.kneeR)}`}></div></div>
+                        </div>
+                      </div>
+                      <div className="bg-slate-50 border border-slate-100 rounded-[2px] py-2 flex flex-col items-center">
+                        <span className="text-[10px] font-bold text-slate-600 mb-1.5">발목 (아킬레스)</span>
+                        <div className="flex gap-3">
+                           <div className="flex flex-col items-center"><span className="text-[8px] text-slate-400 mb-0.5">L</span><div className={`w-3 h-3 rounded-full ${getSignalLight(player.physical.ultrasound.achillesL)}`}></div></div>
+                           <div className="flex flex-col items-center"><span className="text-[8px] text-slate-400 mb-0.5">R</span><div className={`w-3 h-3 rounded-full ${getSignalLight(player.physical.ultrasound.achillesR)}`}></div></div>
+                        </div>
+                      </div>
+                      <div className="bg-slate-50 border border-slate-100 rounded-[2px] py-2 flex flex-col items-center">
+                        <span className="text-[10px] font-bold text-slate-600 mb-1.5">발바닥 (족저근막)</span>
+                        <div className="flex gap-3">
+                           <div className="flex flex-col items-center"><span className="text-[8px] text-slate-400 mb-0.5">L</span><div className={`w-3 h-3 rounded-full ${getSignalLight(player.physical.ultrasound.plantarL)}`}></div></div>
+                           <div className="flex flex-col items-center"><span className="text-[8px] text-slate-400 mb-0.5">R</span><div className={`w-3 h-3 rounded-full ${getSignalLight(player.physical.ultrasound.plantarR)}`}></div></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 하단: 멘탈 상세 분석 */}
+              <div className="bg-white rounded-[2px] shadow-sm border border-slate-200 p-4">
+                <h3 className="text-sm font-black text-[#0b1c2d] flex items-center gap-1.5 mb-4 border-b border-slate-100 pb-2">
+                  <Brain className="w-4 h-4 text-[#AAA0FA]" /> 멘탈 퍼포먼스 세부 모니터링
+                </h3>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                  <div className="lg:col-span-1 h-[220px] relative bg-slate-50 rounded-[2px] border border-slate-100 py-2">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
+                        <PolarGrid stroke="#e2e8f0" />
+                        <PolarAngleAxis dataKey="subject" tick={{ fill: '#475569', fontSize: 10, fontWeight: 'bold' }} />
+                        <PolarRadiusAxis angle={30} domain={[0, 6]} tickCount={7} tick={false} axisLine={false} />
+                        <Radar name="Mental" dataKey="value" stroke="#AAA0FA" fill="#AAA0FA" fillOpacity={0.4} strokeWidth={2} />
+                      </RadarChart>
+                    </ResponsiveContainer>
+                    <div className="absolute top-2 left-3 text-[10px] font-bold text-slate-400">5대 핵심 멘탈 지수 (6점 만점)</div>
+                  </div>
+
+                  <div className="lg:col-span-2 flex flex-col gap-4">
+                    <div className="flex flex-col sm:flex-row gap-4">
+                      <div className="flex-1 bg-[#50AA6E]/10 border border-[#50AA6E]/20 rounded-[2px] p-3">
+                        <div className="text-[10px] font-black text-[#50AA6E] uppercase mb-2 flex items-center gap-1"><CheckCircle2 className="w-3 h-3"/> 핵심 강점 (Top 2)</div>
+                        <div className="space-y-1">
+                          {topStrengths.map(s => (
+                            <div key={s.key} onClick={() => setSelectedMental(window.MENTAL_INFO[s.key])} className="text-xs font-bold text-slate-800 bg-white px-2 py-1.5 rounded-[2px] shadow-sm cursor-pointer hover:border-[#50AA6E]/40 border border-transparent transition-colors flex justify-between">
+                              <span>{s.name}</span> <span className="text-[#50AA6E]">{s.score.toFixed(1)}점</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex-1 bg-[#FA5A28]/10 border border-[#FA5A28]/20 rounded-[2px] p-3">
+                        <div className="text-[10px] font-black text-[#FA5A28] uppercase mb-2 flex items-center gap-1"><ShieldAlert className="w-3 h-3"/> 🚨 강화 필요 항목 (Top 2)</div>
+                        <div className="space-y-1">
+                          {bottomWeaknesses.map(s => (
+                            <div key={s.key} onClick={() => setSelectedMental(window.MENTAL_INFO[s.key])} className="text-xs font-bold text-slate-800 bg-white px-2 py-1.5 rounded-[2px] shadow-sm cursor-pointer hover:border-[#FA5A28]/40 border border-transparent transition-colors flex justify-between">
+                              <span>{s.name}</span> <span className="text-[#FA5A28]">{s.score.toFixed(1)}점</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      {/* 카테고리 필터 탭 */}
+                      <div className="flex gap-2 mb-3 overflow-x-auto custom-scrollbar pb-1">
+                        {window.MENTAL_CATEGORIES.map(cat => (
+                          <button 
+                            key={cat.id} 
+                            onClick={() => setMentalCategoryFilter(cat.id)}
+                            className={`px-3 py-1.5 rounded-[2px] text-[10px] font-black whitespace-nowrap transition-colors border ${
+                              mentalCategoryFilter === cat.id 
+                              ? 'bg-[#AAA0FA] text-white border-[#AAA0FA] shadow-sm' 
+                              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="text-[10px] font-bold text-slate-400 mb-2 flex justify-between">
+                        <span>세부 항목 수치 모니터링 (6점 만점 / 탭 클릭 시 설명 표시)</span>
+                      </div>
+                      
+                      {/* 필터링된 리스트 렌더링 */}
+                      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2">
+                        {filteredMentalList.map(item => {
+                          const status = getMentalRiskStatus(item.score);
+                          return (
+                            <div 
+                              key={item.key} 
+                              onClick={() => setSelectedMental(window.MENTAL_INFO[item.key])}
+                              className={`flex flex-col justify-between p-2 border rounded-[2px] cursor-pointer transition-all hover:brightness-95 ${selectedMental?.title === item.name ? 'ring-2 ring-[#AAA0FA]' : ''} ${status.bg} ${status.border}`}
+                            >
+                              <div className="flex justify-between items-start mb-1">
+                                <span className="text-[10px] font-bold text-slate-700">{item.name}</span>
+                              </div>
+                              <div className="flex justify-between items-end">
+                                <span className="text-[9px] text-slate-500">{window.MENTAL_CATEGORIES.find(c => c.id === window.MENTAL_INFO[item.key].category)?.label.split(' ')[1]}</span>
+                                <span className={`text-[11px] font-black ${status.color}`}>{item.score.toFixed(1)}점</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                  </div>
+                </div>
+
+                {selectedMental && (
+                  <div className="mt-4 p-4 bg-[#AAA0FA]/10 border border-[#AAA0FA]/20 rounded-[2px] animate-in slide-in-from-top-2 duration-300">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-[9px] bg-[#AAA0FA] text-white px-1.5 py-0.5 rounded-[2px] font-bold">
+                        {window.MENTAL_CATEGORIES.find(c => c.id === selectedMental.category)?.label.replace(/[^\uAC00-\uD7A3\u3130-\u318F\s]/g, '')}
+                      </span>
+                      <h4 className="font-black text-slate-800 text-sm">{selectedMental.title}</h4>
+                    </div>
+                    <p className="text-xs text-slate-700 mb-3 mt-2 leading-relaxed">{selectedMental.desc}</p>
+                    <div className="bg-white/70 p-3 rounded-[2px] text-[11px] text-slate-800 border border-[#AAA0FA]/30">
+                      <span className="font-black text-[#AAA0FA] mr-1">⚽ 축구 현장 상황:</span> {selectedMental.context}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 개별 상세 페이지 하단 공통 Disclaimer */}
+            <DisclaimerFooter />
+          </main>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 5. MAIN APP (대시보드)
+    // ==========================================
+    function App() {
+      const { players, stats, positions } = useSquadData();
+      const [activeTab, setActiveTab] = useState('matrix');
+      const [bioSort, setBioSort] = useState({ key: 'pah', dir: 'desc' }); // 초기 정렬을 예상키(pah) 내림차순으로 설정
+      const [mentalSort, setMentalSort] = useState({ key: 'mgi', dir: 'asc' }); // 멘탈 정렬 상태 추가 (낮은 점수 우선)
+      const [selectedPlayerId, setSelectedPlayerId] = useState(null);
+      const [activeModal, setActiveModal] = useState(null); 
+      const [activeInfoModal, setActiveInfoModal] = useState(null); // KPI 설명 모달 상태
+      const [logoError, setLogoError] = useState(false); // 로고 이미지 에러 상태
+
+      const tabs = [
+        { id: 'matrix', title: '선수단 준비 분포도', icon: LayoutGrid },
+        { id: 'availability', title: '피지컬 컨디션 준비도', icon: BatteryCharging },
+        { id: 'growth', title: '바이오밴딩 (성장단계)', icon: TrendingUp },
+        { id: 'mental', title: '멘탈 퍼포먼스 준비도', icon: Brain },
+      ];
+
+      const generateSummary = () => {
+        let physicalMsg = stats.current.riskCount > 0 
+          ? `부상/피로 위험군(${stats.current.riskCount}명)의 경우 적극적인 휴식이나 강도 조절이 권장됩니다.`
+          : `현재 심각한 부상/피로 위험군이 없어 전체적인 피지컬 컨디션이 양호합니다.`;
+          
+        return (
+          <ul className="space-y-1.5 text-xs text-slate-700">
+            <li><strong className="text-[#0b1c2d]">1. 팀 전반 및 성장:</strong> 현재 급성장기(PHV) 부상 위험군에 {stats.current.growthSpurtCount}명이 속해 있어 세심한 부하 관리가 필요합니다.</li>
+            <li><strong className="text-[#0b1c2d]">2. 피지컬 컨디션:</strong> {physicalMsg}</li>
+            <li><strong className="text-[#0b1c2d]">3. 멘탈 상태:</strong> 팀 멘탈 평균은 {stats.current.mgiAvg}점(6점 만점)으로 전반적인 심리적 준비도가 잘 유지되고 있습니다.</li>
+          </ul>
+        );
+      };
+
+      const riskPlayersList = players.filter(p => p.physical.riskLevel.fatigueRisk === '위험' || p.physical.riskLevel.phyLoadRisk === '위험');
+      const growthPlayersList = players.filter(p => p.coach.stageText === 'PHV (급성장)');
+
+      // 예측 성장 잠재력 Top 3 (남은 성장이 가장 많은 선수)
+      const topGrowths = [...players].sort((a, b) => b.growth.remain - a.growth.remain).slice(0, 3);
+      const topRisks = [...players].sort((a, b) => a.coach.availability - b.coach.availability).slice(0, 3); 
+      const topReady = [...players].sort((a, b) => b.coach.coachScore - a.coach.coachScore).slice(0, 3); 
+
+      const handleBioSort = (key) => {
+        if (bioSort.key === key) {
+          setBioSort({ key, dir: bioSort.dir === 'asc' ? 'desc' : 'asc' });
+        } else {
+          // 이름순 기본은 asc, 수치형 기본은 desc
+          setBioSort({ key, dir: key === 'name' ? 'asc' : 'desc' });
+        }
+      };
+
+      const getSortIcon = (key) => {
+        if (bioSort.key !== key) return <ArrowUpDown className="w-2 h-2 ml-1 opacity-30 inline" />;
+        return bioSort.dir === 'asc' ? <ChevronUp className="w-3 h-3 ml-0.5 inline text-[#FA5A28]" /> : <ChevronDown className="w-3 h-3 ml-0.5 inline text-[#FA5A28]" />;
+      };
+
+      const renderMatrixTab = () => (
+        <div className="flex flex-col gap-4 animate-in fade-in duration-300 pb-4">
+          <div className="bg-white rounded-[2px] shadow-sm border border-slate-200 p-3 flex flex-col h-[500px] relative">
+            <div className="flex justify-between items-end mb-2 px-1 shrink-0">
+              <div>
+                <h3 className="text-sm font-black text-[#0b1c2d] flex items-center gap-1">
+                  <LayoutGrid className="w-4 h-4 text-[#AAA0FA]" />
+                  선수단 준비 분포도
+                </h3>
+                <p className="text-[10px] text-slate-500 font-medium">점을 클릭하면 상세 분석 페이지로 이동합니다. 모서리의 라벨을 클릭해 영역별 코칭 포인트를 확인하세요.</p>
+              </div>
+              <div className="text-right text-[9px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded-[2px]">X: 성장완성도 / Y: 경기 투입 양호도</div>
+            </div>
+            
+            <div className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar relative matrix-bg rounded-[2px] border border-slate-100">
+              <div className="w-full min-h-[450px] h-full relative">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                    <XAxis type="number" dataKey="coach.stageScore" domain={[0, 10]} hide />
+                    <YAxis type="number" dataKey="coach.coachScore" domain={[20, 100]} hide />
+                    <ZAxis type="number" range={[100, 100]} />
+                    
+                    <ReferenceArea x1={0} x2={5} y1={60} y2={100} fill="#50AA6E" fillOpacity={0.05} />
+                    <ReferenceArea x1={5} x2={10} y1={60} y2={100} fill="#78A0F0" fillOpacity={0.05} />
+                    <ReferenceArea x1={0} x2={5} y1={20} y2={60} fill="#fbbc04" fillOpacity={0.05} />
+                    <ReferenceArea x1={5} x2={10} y1={20} y2={60} fill="#FA5A28" fillOpacity={0.05} />
+
+                    <ReferenceLine x={5} stroke="#cbd5e1" strokeDasharray="3 3" />
+                    <ReferenceLine y={60} stroke="#cbd5e1" strokeDasharray="3 3" />
+
+                    <RechartsTooltip cursor={{strokeDasharray: '3 3'}} content={<MatrixTooltip />} />
+                    <Scatter data={players} shape={<DotWithLabel onClick={setSelectedPlayerId} />} />
+                  </ScatterChart>
+                </ResponsiveContainer>
+                
+                {/* Clickable Overlay Labels */}
+                <div onClick={() => setActiveModal('matrix_ready')} className="absolute top-3 left-3 flex items-center gap-1 text-[10px] font-black text-[#50AA6E] cursor-pointer hover:bg-white px-1.5 py-1 rounded-[2px] shadow-sm border border-[#50AA6E]/20 transition-all bg-white/70 backdrop-blur-sm z-10"><Info className="w-3 h-3"/>투입가능 그룹</div>
+                <div onClick={() => setActiveModal('matrix_core')} className="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-black text-[#78A0F0] cursor-pointer hover:bg-white px-1.5 py-1 rounded-[2px] shadow-sm border border-[#78A0F0]/20 transition-all bg-white/70 backdrop-blur-sm z-10"><Info className="w-3 h-3"/>최적퍼포먼스 그룹</div>
+                <div onClick={() => setActiveModal('matrix_growth')} className="absolute bottom-3 left-3 flex items-center gap-1 text-[10px] font-black text-[#d97706] cursor-pointer hover:bg-white px-1.5 py-1 rounded-[2px] shadow-sm border border-[#fbbc04]/30 transition-all bg-white/70 backdrop-blur-sm z-10"><Info className="w-3 h-3"/>지연성장 관리 그룹</div>
+                <div onClick={() => setActiveModal('matrix_care')} className="absolute bottom-3 right-3 flex items-center gap-1 text-[10px] font-black text-[#FA5A28] cursor-pointer hover:bg-white px-1.5 py-1 rounded-[2px] shadow-sm border border-[#FA5A28]/20 transition-all bg-white/70 backdrop-blur-sm z-10"><Info className="w-3 h-3"/>과부하 관리 그룹</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <ActionListCard title="휴식 고려 추천" players={topRisks} valueKey="coach.availability" unit="점" isWarning={true} onPlayerClick={setSelectedPlayerId} onInfoClick={() => setActiveInfoModal(window.KPI_INFO.action_rest)} />
+            <ActionListCard title="경기 투입 양호" players={topReady} valueKey="coach.coachScore" unit="점" onPlayerClick={setSelectedPlayerId} onInfoClick={() => setActiveInfoModal(window.KPI_INFO.action_ready)} />
+            <ActionListCard title="성장 여력 TOP 3" players={topGrowths} valueKey="growth.remain" unit="cm" onPlayerClick={setSelectedPlayerId} onInfoClick={() => setActiveInfoModal(window.KPI_INFO.action_growth)} />
+          </div>
+        </div>
+      );
+
+      const renderAvailabilityTab = () => (
+        <div className="bg-white rounded-[2px] shadow-sm border border-slate-200 flex flex-col animate-in fade-in duration-300 mb-4">
+          <div className="p-3 border-b border-slate-100 flex justify-between items-center">
+            <div>
+              <h3 className="text-sm font-black text-[#0b1c2d] flex items-center gap-1.5">
+                <BatteryCharging className="w-4 h-4 text-[#50AA6E]" />
+                전체 스쿼드 피지컬 컨디션 준비도
+              </h3>
+              <p className="text-[10px] text-slate-500 font-medium">피로, 부하, 부상 위험을 종합한 100점 만점 컨디션 준비 지표입니다. 이름을 클릭하면 상세 분석이 나옵니다.</p>
+            </div>
+            <button onClick={() => setActiveInfoModal(window.KPI_INFO.availability)} className="text-[10px] bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-[2px] font-bold text-slate-600 flex items-center gap-1 transition-colors">
+              <HelpCircle className="w-3 h-3" /> 지표 기준 보기
+            </button>
+          </div>
+          <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {[...players].sort((a, b) => a.coach.availability - b.coach.availability).map(player => {
+              let barColor = "bg-[#50AA6E]";
+              if (player.coach.availability < 60) barColor = "bg-[#FA5A28]";
+              else if (player.coach.availability < 80) barColor = "bg-[#fbbc04]";
+
+              return (
+                <div key={player.playerId} className="bg-slate-50 rounded-[2px] p-3 border border-slate-100 flex flex-col justify-center">
+                  <div className="flex justify-between items-center mb-1.5">
+                    <div className="flex items-center gap-2 cursor-pointer group" onClick={() => setSelectedPlayerId(player.playerId)}>
+                      <span className="font-black text-sm text-[#78A0F0] group-hover:underline">{player.name}</span>
+                      <span className="text-[9px] text-slate-400 bg-white border border-slate-200 px-1 rounded-[2px]">{player.position}</span>
+                    </div>
+                  </div>
+                  <ScoreBar label="컨디션 준비도" score={player.coach.availability} colorClass={barColor} maxScore={100} showLabel={false} />
+                  <div className="flex gap-1.5 mt-2 pt-2 border-t border-slate-200">
+                    {player.physical.riskLevel.phyLoadRisk === '위험' && <span className="text-[9px] bg-[#FA5A28]/10 text-[#FA5A28] font-bold px-1.5 py-0.5 rounded-[2px]">부하위험</span>}
+                    {player.physical.riskLevel.fatigueRisk === '위험' && <span className="text-[9px] bg-[#fbbc04]/20 text-[#d97706] font-bold px-1.5 py-0.5 rounded-[2px]">피로누적</span>}
+                    {player.physical.riskLevel.redSRisk === '위험' && <span className="text-[9px] bg-[#AAA0FA]/20 text-[#AAA0FA] font-bold px-1.5 py-0.5 rounded-[2px]">에너지부족</span>}
+                    {(player.physical.riskLevel.phyLoadRisk !== '위험' && player.physical.riskLevel.fatigueRisk !== '위험' && player.physical.riskLevel.redSRisk !== '위험') && <span className="text-[9px] text-slate-400 font-bold">특이사항 없음</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+
+      const renderGrowthTab = () => {
+        const sortedGrowth = [...players].sort((a, b) => {
+          let valA, valB;
+          if (bioSort.key === 'name') { valA = a.name; valB = b.name; }
+          else if (bioSort.key === 'boneAge') { valA = a.growth.boneAgeDecimal; valB = b.growth.boneAgeDecimal; }
+          else if (bioSort.key === 'remain') { valA = a.growth.remain; valB = b.growth.remain; }
+          else if (bioSort.key === 'pah') { valA = a.growth.pah; valB = b.growth.pah; }
+
+          if (valA < valB) return bioSort.dir === 'asc' ? -1 : 1;
+          if (valA > valB) return bioSort.dir === 'asc' ? 1 : -1;
+          return 0;
+        });
+
+        return (
+          <div className="bg-white rounded-[2px] shadow-sm border border-slate-200 flex flex-col animate-in fade-in duration-300 mb-4">
+             <div className="p-3 border-b border-slate-100 flex flex-col md:flex-row md:justify-between items-start md:items-center gap-2">
+              <div>
+                <h3 className="text-sm font-black text-[#0b1c2d] flex items-center gap-1.5">
+                  <TrendingUp className="w-4 h-4 text-[#fbbc04]" />
+                  바이오밴딩 (성장단계 & 잠재력)
+                </h3>
+                <p className="text-[10px] text-slate-500 font-medium">선수 이름을 클릭하면 상세 분석 페이지로 이동합니다.</p>
+              </div>
+              <div className="flex bg-slate-100 p-0.5 rounded-[2px] border border-slate-200 gap-0.5 overflow-x-auto max-w-full">
+                <button onClick={() => handleBioSort('name')} className={`px-2 py-1 text-[10px] font-bold rounded-[2px] flex items-center whitespace-nowrap transition-colors ${bioSort.key === 'name' ? 'bg-white text-[#0b1c2d] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+                  이름별 {getSortIcon('name')}
+                </button>
+                <button onClick={() => handleBioSort('pah')} className={`px-2 py-1 text-[10px] font-bold rounded-[2px] flex items-center whitespace-nowrap transition-colors ${bioSort.key === 'pah' ? 'bg-white text-[#0b1c2d] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+                  예상키순 {getSortIcon('pah')}
+                </button>
+                <button onClick={() => handleBioSort('remain')} className={`px-2 py-1 text-[10px] font-bold rounded-[2px] flex items-center whitespace-nowrap transition-colors ${bioSort.key === 'remain' ? 'bg-white text-[#0b1c2d] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+                  남은성장량 {getSortIcon('remain')}
+                </button>
+                <button onClick={() => handleBioSort('boneAge')} className={`px-2 py-1 text-[10px] font-bold rounded-[2px] flex items-center whitespace-nowrap transition-colors ${bioSort.key === 'boneAge' ? 'bg-white text-[#0b1c2d] shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+                  뼈나이순 {getSortIcon('boneAge')}
+                </button>
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="space-y-3 max-w-5xl mx-auto">
+                {sortedGrowth.map((player, idx) => {
+                  const currentRatio = (player.height / 195) * 100;
+                  const remainRatio = (player.growth.remain / 195) * 100;
+                  const baYear = Math.floor(player.growth.boneAgeDecimal);
+                  const baMonth = Math.round((player.growth.boneAgeDecimal % 1) * 12);
+
+                  return (
+                    <div key={player.playerId} className="flex items-center gap-3 bg-slate-50 hover:bg-slate-100 p-3 rounded-[2px] transition-colors border border-slate-100">
+                      <div className="w-5 text-center text-xs font-bold text-slate-300">{idx + 1}</div>
+                      <div className="w-20 cursor-pointer group shrink-0" onClick={() => setSelectedPlayerId(player.playerId)}>
+                        <div className="font-black text-sm text-[#78A0F0] group-hover:underline truncate">{player.name}</div>
+                        <div className="text-[10px] text-[#d97706] font-bold bg-[#fbbc04]/10 px-1 py-0.5 rounded-[2px] inline-block mt-0.5">{player.coach.stageText}</div>
+                      </div>
+                      
+                      <div className="w-24 text-center border-r border-slate-200 pr-3 shrink-0 hidden sm:block">
+                        <div className="text-[10px] text-slate-400 mb-0.5">뼈나이</div>
+                        <div className="text-sm font-black text-slate-700">{baYear}년 {baMonth}월</div>
+                      </div>
+
+                      <div className="flex-1 relative pl-2 sm:pl-4 pr-2 min-w-0">
+                        <div className="flex justify-between text-xs font-bold text-slate-500 mb-1">
+                          <span className="truncate">현재 {player.height.toFixed(1)}</span>
+                          <span className="text-[#d97706] truncate">남은여지 <span className="font-black text-base">{player.growth.remain}</span> (예상키 {player.growth.pah})</span>
+                        </div>
+                        <div className="h-4 bg-white border border-slate-200 rounded-[2px] flex overflow-hidden w-full">
+                          <div className="h-full bg-slate-800 rounded-l-[2px] relative" style={{ width: `${currentRatio}%` }}></div>
+                          <div className="h-full bg-[#fbbc04]" style={{ width: `${remainRatio}%` }}></div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      const renderMentalTab = () => {
+        const radarData = [
+          { subject: '긴장관리', team: stats.current.mentalMajor.tension, national: 4.3, fullMark: 6 },
+          { subject: '지원환경', team: stats.current.mentalMajor.support, national: 4.4, fullMark: 6 },
+          { subject: '준비능력', team: stats.current.mentalMajor.prep, national: 4.4, fullMark: 6 },
+          { subject: '실수회복', team: stats.current.mentalMajor.recovery, national: 4.1, fullMark: 6 },
+          { subject: '집중조절', team: stats.current.mentalMajor.focus, national: 4.3, fullMark: 6 },
+        ];
+
+        const handleMentalSort = (key) => {
+          if (mentalSort.key === key) {
+            setMentalSort({ key, dir: mentalSort.dir === 'asc' ? 'desc' : 'asc' });
+          } else {
+            setMentalSort({ key, dir: 'asc' }); // 낮은 점수(위험군)가 먼저 보이도록 기본 asc
+          }
+        };
+
+        const getMentalSortIcon = (key) => {
+          if (mentalSort.key !== key) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-30 inline" />;
+          return mentalSort.dir === 'asc' ? <ChevronUp className="w-3 h-3 ml-1 inline text-[#AAA0FA]" /> : <ChevronDown className="w-3 h-3 ml-1 inline text-[#AAA0FA]" />;
+        };
+
+        const fakeGoodPlayers = players.filter(p => p.mental.mgi >= 5.5);
+
+        const sortedMentalPlayers = [...players].sort((a, b) => {
+          let valA, valB;
+          const key = mentalSort.key;
+          if (key === 'name') { valA = a.name; valB = b.name; }
+          else if (key === 'mgi') { valA = a.mental.mgi; valB = b.mental.mgi; }
+          else if (['tension', 'support', 'prep', 'recovery', 'focus'].includes(key)) {
+            valA = a.mental.major[key]; valB = b.mental.major[key];
+          }
+          else {
+            valA = a.mental.detail[key]; valB = b.mental.detail[key];
+          }
+
+          if (valA < valB) return mentalSort.dir === 'asc' ? -1 : 1;
+          if (valA > valB) return mentalSort.dir === 'asc' ? 1 : -1;
+          return 0;
+        });
+
+        const renderScoreCell = (score, isMgi = false) => {
+          const isDanger = score < 3.0;
+          const isWarning = score >= 3.0 && score < 4.0;
+          const isFakeGood = isMgi && score >= 5.5;
+
+          let textColor = 'text-slate-700';
+          let bgColor = 'bg-transparent';
+          
+          if (isFakeGood) {
+            textColor = 'text-[#FA5A28]';
+            bgColor = 'bg-[#FA5A28]/10 border border-[#FA5A28]/30';
+          } else if (isDanger) {
+            textColor = 'text-[#FA5A28]';
+            bgColor = 'bg-[#FA5A28]/10';
+          } else if (isWarning) {
+            textColor = 'text-amber-600';
+            bgColor = 'bg-amber-50';
+          }
+
+          return (
+            <td className={`px-2 py-2 text-center border-b border-slate-100 ${isMgi ? 'border-r border-slate-200 bg-slate-50/50' : ''}`}>
+              <div className={`inline-flex items-center justify-center w-8 h-6 rounded-[2px] ${bgColor}`}>
+                <span className={`font-black text-[11px] ${textColor}`}>
+                  {score.toFixed(1)}
+                </span>
+              </div>
+            </td>
+          );
+        };
+
+        const renderSortableTh = (key, title, infoKey, isLastInGroup = false) => (
+          <th className={`px-2 py-2 border-b border-slate-200 text-center hover:bg-slate-100 transition-colors ${isLastInGroup ? 'border-r' : ''}`}>
+            <div className="flex justify-center items-center gap-1">
+              <span className="cursor-pointer flex items-center whitespace-nowrap" onClick={() => handleMentalSort(key)}>
+                {title} {getMentalSortIcon(key)}
+              </span>
+              {infoKey && (
+                <HelpCircle 
+                  className="w-3.5 h-3.5 text-slate-400 hover:text-[#AAA0FA] cursor-pointer transition-colors shrink-0" 
+                  onClick={(e) => { e.stopPropagation(); setActiveInfoModal(window.MENTAL_KPI_INFO[infoKey]); }} 
+                />
+              )}
+            </div>
+          </th>
+        );
+
+        return (
+          <div className="flex flex-col gap-4 animate-in fade-in duration-300 mb-4">
+            {/* 상단: 레이더 차트 및 상태 설명 */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-[#0b1c2d] rounded-[2px] shadow-sm border border-slate-700 p-4 text-white flex flex-col md:col-span-1 min-h-[250px]">
+                <div className="flex justify-between items-center mb-2 shrink-0">
+                  <h3 className="text-sm font-black flex items-center gap-1.5 text-slate-100">
+                    <Brain className="w-4 h-4 text-[#AAA0FA]" />
+                    팀 평균 5대 심리지표 (6점 만점)
+                  </h3>
+                  <button onClick={() => setActiveInfoModal(window.KPI_INFO.mgi)} className="text-[10px] bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded-[2px] font-bold text-slate-300 flex items-center gap-1 transition-colors border border-slate-700">
+                    <HelpCircle className="w-3 h-3" /> 기준 보기
+                  </button>
+                </div>
+                <div className="flex-1 w-full relative min-h-[180px] bg-slate-900/50 rounded-[2px] mt-2 p-2">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RadarChart cx="50%" cy="50%" outerRadius="65%" data={radarData}>
+                      <PolarGrid stroke="#334155" />
+                      <PolarAngleAxis dataKey="subject" tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 'bold' }} />
+                      <PolarRadiusAxis angle={30} domain={[0, 6]} tickCount={7} tick={{ fill: '#475569', fontSize: 8 }} />
+                      <Radar name="팀 평균" dataKey="team" stroke="#AAA0FA" fill="#AAA0FA" fillOpacity={0.5} strokeWidth={2} />
+                      <Radar name="전국 평균" dataKey="national" stroke="#94a3b8" fill="#94a3b8" fillOpacity={0.2} strokeDasharray="3 3" />
+                      <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
+                      <RechartsTooltip contentStyle={{backgroundColor: '#1e293b', border: 'none', borderRadius: '2px', color: '#fff', fontSize: '11px'}} itemStyle={{color: '#fff', fontWeight: 'bold'}}/>
+                    </RadarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="md:col-span-2 flex flex-col gap-4">
+                <div className="bg-amber-50 rounded-[2px] shadow-sm border border-amber-200 p-4 flex-1 flex flex-col justify-center">
+                   <h3 className="text-sm font-black text-amber-800 flex items-center gap-1.5 mb-2">
+                    <Flame className="w-4 h-4" />
+                    멘탈 상태 집중 관리 및 주의군
+                  </h3>
+                  <p className="text-xs text-amber-700 mb-3 leading-relaxed break-keep">
+                    하단 표에서 <span className="font-bold bg-[#FA5A28]/10 text-[#FA5A28] px-1 rounded-[2px]">붉은색(3.0 미만)</span>으로 표시된 수치는 해당 역량에 심각한 스트레스를 의미하므로 즉각적인 면담이 필요하며, <span className="font-bold bg-amber-100 text-amber-700 px-1 rounded-[2px]">주황색(3.0~3.9)</span>은 지속적인 관심과 주의가 필요한 상태입니다.
+                  </p>
+                </div>
+                
+                {fakeGoodPlayers.length > 0 && (
+                  <div className="bg-[#FA5A28]/5 rounded-[2px] shadow-sm border border-[#FA5A28]/20 p-4 flex-1 flex flex-col justify-center animate-in slide-in-from-bottom-2 duration-300">
+                     <h3 className="text-sm font-black text-[#FA5A28] flex items-center gap-1.5 mb-2">
+                      <ShieldAlert className="w-4 h-4" />
+                      응답 신뢰도 주의군 (가짜 자신감)
+                    </h3>
+                    <p className="text-xs text-slate-700 mb-3 leading-relaxed break-keep">
+                      MGI 평균이 <span className="font-bold text-[#FA5A28]">5.5점 이상</span>인 선수는 실제보다 자신을 과대 포장하거나 숨은 불안감(Fake Good)을 가졌을 확률이 높습니다. 맹목적인 수치 신뢰보다는 훈련/경기 중 실제 관찰과 교차 검증이 필요합니다.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {fakeGoodPlayers.map(p => (
+                        <span 
+                          key={p.playerId} 
+                          onClick={() => setSelectedPlayerId(p.playerId)} 
+                          className="text-[11px] font-bold bg-white text-[#FA5A28] border border-[#FA5A28]/30 px-2 py-1 rounded-[2px] cursor-pointer hover:bg-[#FA5A28] hover:text-white transition-colors"
+                        >
+                          {p.name} ({p.mental.mgi.toFixed(1)}점)
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 하단: 전체 선수 멘탈 세부 테이블 */}
+            <div className="bg-white rounded-[2px] shadow-sm border border-slate-200 flex flex-col w-full">
+              <div className="p-4 border-b border-slate-100 shrink-0 flex justify-between items-center">
+                <div>
+                  <h3 className="text-sm font-black text-[#0b1c2d] flex items-center gap-1.5">
+                    <LayoutGrid className="w-4 h-4 text-[#AAA0FA]" />
+                    선수단 전체 멘탈 세부 지표 모니터링
+                  </h3>
+                  <p className="text-[10px] text-slate-500 font-medium mt-1">테이블의 항목명을 클릭하면 정렬되며, <HelpCircle className="w-3 h-3 inline text-slate-400 mx-0.5"/>아이콘을 누르면 세부 지표의 정의와 판단 근거를 확인할 수 있습니다.</p>
+                </div>
+                <div className="flex gap-3 text-[10px] font-bold text-slate-500 bg-slate-50 px-3 py-1.5 rounded-[2px] border border-slate-100">
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#FA5A28]"></span> 강화 필요 (3.0 미만)</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500"></span> 주의 구간 (3.0~3.9)</span>
+                </div>
+              </div>
+              <div className="flex-1 overflow-x-auto custom-scrollbar w-full">
+                <table className="w-full text-left whitespace-nowrap min-w-max border-collapse text-xs">
+                  <thead className="text-slate-600 font-bold bg-slate-100 border-b border-slate-200">
+                    <tr>
+                      <th colSpan="3" className="px-3 py-2 border-r border-slate-200 text-center bg-slate-200/50">기본 정보</th>
+                      <th colSpan="5" className="px-3 py-2 border-r border-slate-200 text-center text-[#78A0F0] bg-[#78A0F0]/10">핵심 5대 지표 (Major)</th>
+                      <th colSpan="8" className="px-3 py-2 text-center text-[#AAA0FA] bg-[#AAA0FA]/10">세부 8대 지표 (Detail)</th>
+                    </tr>
+                    <tr className="text-[10px] bg-slate-50">
+                      <th className="px-3 py-2 border-b border-slate-200 sticky left-0 z-10 bg-slate-50 cursor-pointer hover:bg-slate-100 transition-colors" onClick={() => handleMentalSort('name')}>
+                        <div className="flex justify-between items-center">선수명 {getMentalSortIcon('name')}</div>
+                      </th>
+                      <th className="px-2 py-2 border-b border-slate-200 text-center">포지션</th>
+                      <th className="px-2 py-2 border-b border-slate-200 border-r text-center hover:bg-slate-100 transition-colors">
+                         <div className="flex justify-center items-center gap-1 font-black text-[#AAA0FA]">
+                            <span className="cursor-pointer flex items-center whitespace-nowrap" onClick={() => handleMentalSort('mgi')}>MGI 평균 {getMentalSortIcon('mgi')}</span>
+                            <HelpCircle className="w-3.5 h-3.5 text-[#AAA0FA] hover:brightness-75 cursor-pointer shrink-0" onClick={(e) => { e.stopPropagation(); setActiveInfoModal(window.MENTAL_KPI_INFO.mgi); }} />
+                         </div>
+                      </th>
+                      {/* 5대 지표 */}
+                      {renderSortableTh('tension', '수행불안', 'tension')}
+                      {renderSortableTh('support', '지원환경', 'support')}
+                      {renderSortableTh('prep', '경기준비', 'prep')}
+                      {renderSortableTh('recovery', '실수회복', 'recovery')}
+                      {renderSortableTh('focus', '집중조절', 'focus', true)}
+                      {/* 8대 지표 */}
+                      {renderSortableTh('matchStab', '경기안정', 'matchStab')}
+                      {renderSortableTh('mentalStab', '심리안정', 'mentalStab')}
+                      {renderSortableTh('indep', '평가독립', 'indep')}
+                      {renderSortableTh('selfLearn', '자기학습', 'selfLearn')}
+                      {renderSortableTh('imagery', '심상활용', 'imagery')}
+                      {renderSortableTh('adapt', '적응력', 'adapt')}
+                      {renderSortableTh('failRec', '실패회복', 'failRec')}
+                      {renderSortableTh('attitude', '훈련태도', 'attitude')}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {sortedMentalPlayers.map(player => (
+                      <tr key={player.playerId} className="hover:bg-[#78A0F0]/10 transition-colors">
+                        <td className="px-3 py-2 sticky left-0 z-10 bg-white shadow-[1px_0_0_#f1f5f9] group">
+                          <span onClick={() => setSelectedPlayerId(player.playerId)} className="font-black text-[#0b1c2d] cursor-pointer group-hover:text-[#78A0F0] group-hover:underline">
+                            {player.name}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2 text-center text-slate-400 font-bold">{player.position}</td>
+                        {renderScoreCell(player.mental.mgi, true)}
+                        
+                        {renderScoreCell(player.mental.major.tension)}
+                        {renderScoreCell(player.mental.major.support)}
+                        {renderScoreCell(player.mental.major.prep)}
+                        {renderScoreCell(player.mental.major.recovery)}
+                        {renderScoreCell(player.mental.major.focus)}
+
+                        {renderScoreCell(player.mental.detail.matchStab)}
+                        {renderScoreCell(player.mental.detail.mentalStab)}
+                        {renderScoreCell(player.mental.detail.indep)}
+                        {renderScoreCell(player.mental.detail.selfLearn)}
+                        {renderScoreCell(player.mental.detail.imagery)}
+                        {renderScoreCell(player.mental.detail.adapt)}
+                        {renderScoreCell(player.mental.detail.failRec)}
+                        {renderScoreCell(player.mental.detail.attitude)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      return (
+        <div className="min-h-screen w-full flex flex-col bg-[#f1f5f9] relative">
+          
+          <header className="bg-[#0b1c2d] text-white h-14 flex items-center justify-between px-6 shrink-0 shadow z-40 sticky top-0">
+            <div className="flex items-center gap-4">
+              {/* 심볼 마크 (logo.png) 공간 */}
+              {logoError ? (
+                <div className="w-8 h-8 bg-[#FA5A28] rounded-[2px] flex items-center justify-center shadow-inner border border-white/10 shrink-0">
+                  <Trophy className="w-4 h-4 text-white" />
+                </div>
+              ) : (
+                <img 
+                  src="./logo.png" 
+                  alt="MPS Logo" 
+                  className="w-8 h-8 object-contain shrink-0" 
+                  onError={() => setLogoError(true)} 
+                />
+              )}
+              <div className="flex items-baseline gap-2">
+                <h1 className="text-base font-black tracking-wider">MPS <span className="text-[#FA5A28]">PRO</span></h1>
+                <span className="text-slate-600 font-bold text-sm">|</span>
+                <span className="font-bold text-[#fbbc04] text-sm">{TEAM_NAME}</span>
+              </div>
+            </div>
+            <div className="flex items-center text-[10px] text-slate-400 font-bold bg-white/5 px-3 py-1.5 rounded-[2px] border border-white/10">
+              <Calendar className="w-3 h-3 mr-1" />
+              테스트 기준일: {CURRENT_DATE}
+            </div>
+          </header>
+
+          <main className="flex-1 flex flex-col p-4 max-w-[1600px] mx-auto w-full relative z-0 overflow-y-auto custom-scrollbar">
+            
+            <div className="flex flex-col lg:flex-row gap-4 mb-4">
+              <div className="lg:w-[30%] bg-white rounded-[2px] p-4 shadow-sm border-l-4 border-[#FA5A28] flex flex-col justify-center">
+                <div className="flex items-center gap-1.5 mb-3 text-[#FA5A28]">
+                  <Zap className="w-4 h-4" />
+                  <h2 className="font-black text-xs uppercase tracking-wider">AI 코칭 요약</h2>
+                </div>
+                {generateSummary()}
+              </div>
+              <div className="lg:w-[70%] grid grid-cols-2 md:grid-cols-4 gap-4">
+                <KpiCard title="팀 종합 컨디션" value={stats.current.availability} unit="점" icon={Activity} color="blue" onInfoClick={() => setActiveInfoModal(window.KPI_INFO.availability)} />
+                <KpiCard title="급성장기 부상 위험군" value={stats.current.growthSpurtCount} unit="명" icon={TrendingUp} color="amber" onClick={() => setActiveModal('growth')} onInfoClick={() => setActiveInfoModal(window.KPI_INFO.growth)} />
+                <KpiCard title="팀 멘탈 평균" value={stats.current.mgiAvg} unit="점" icon={Brain} color="indigo" onInfoClick={() => setActiveInfoModal(window.KPI_INFO.mgi)} />
+                <KpiCard title="피로·부상위험 관리군" value={stats.current.riskCount} unit="명" icon={Flame} color="red" onClick={() => setActiveModal('risk')} onInfoClick={() => setActiveInfoModal(window.KPI_INFO.risk)} />
+              </div>
+            </div>
+
+            <div className="flex gap-2 mb-4 shrink-0 overflow-x-auto custom-scrollbar pb-1">
+              {tabs.map(tab => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center px-4 py-2 rounded-[2px] text-xs font-black transition-all whitespace-nowrap ${
+                      isActive 
+                        ? 'bg-[#FA5A28] text-white shadow-sm' 
+                        : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 hover:text-[#0b1c2d]'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 mr-1.5 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                    {tab.title}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex-1 w-full">
+              {activeTab === 'matrix' && renderMatrixTab()}
+              {activeTab === 'availability' && renderAvailabilityTab()}
+              {activeTab === 'growth' && renderGrowthTab()}
+              {activeTab === 'mental' && renderMentalTab()}
+            </div>
+
+            {/* 대시보드 공통 하단 Disclaimer */}
+            <DisclaimerFooter />
+
+            {/* --- KPI 지표 설명(Info) 팝업 --- */}
+            {activeInfoModal && (
+              <div className="fixed inset-0 bg-[#0b1c2d]/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setActiveInfoModal(null)}>
+                <div className="bg-white rounded-[2px] shadow-2xl w-full max-w-sm flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+                  <div className="bg-[#0b1c2d] text-white p-4 flex justify-between items-center">
+                    <h2 className="text-sm font-black flex items-center gap-2">
+                      <HelpCircle className="w-4 h-4 text-[#78A0F0]" /> {activeInfoModal.title}
+                    </h2>
+                    <button onClick={() => setActiveInfoModal(null)} className="p-1 hover:bg-white/10 rounded-[2px] transition-colors"><X className="w-4 h-4"/></button>
+                  </div>
+                  <div className="p-5 space-y-4">
+                    <div>
+                      <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">지표 정의</h4>
+                      <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-[2px] border border-slate-100 break-keep">{activeInfoModal.desc}</p>
+                    </div>
+                    <div>
+                      <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">산출 및 판단 기준</h4>
+                      <div className="text-xs text-slate-700 leading-relaxed bg-[#78A0F0]/10 p-3 rounded-[2px] border border-[#78A0F0]/20 whitespace-pre-wrap break-keep font-bold">
+                        {activeInfoModal.criteria}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* --- 명단 모달 팝업 --- */}
+            {activeModal && (activeModal === 'risk' || activeModal === 'growth') && (
+              <div className="fixed inset-0 bg-[#0b1c2d]/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setActiveModal(null)}>
+                <div className="bg-white rounded-[2px] shadow-xl w-full max-w-md flex flex-col max-h-[80vh]" onClick={e => e.stopPropagation()}>
+                  <div className="p-4 border-b border-slate-100 flex justify-between items-center shrink-0">
+                    <h2 className="text-lg font-black text-[#0b1c2d] flex items-center gap-2">
+                      {activeModal === 'risk' ? <Flame className="text-[#FA5A28] w-5 h-5"/> : <TrendingUp className="text-[#fbbc04] w-5 h-5"/>}
+                      {activeModal === 'risk' ? '집중 관리 필요 명단' : '급성장(PHV) 부상 위험군 명단'}
+                    </h2>
+                    <button onClick={() => setActiveModal(null)} className="p-1 text-slate-400 hover:bg-slate-100 rounded-[2px] transition-colors"><X className="w-5 h-5"/></button>
+                  </div>
+                  <div className="p-2 overflow-y-auto custom-scrollbar flex-1">
+                    {(activeModal === 'risk' ? riskPlayersList : growthPlayersList).length === 0 ? (
+                      <div className="p-6 text-center text-slate-400 font-bold text-sm">해당하는 선수가 없습니다.</div>
+                    ) : (
+                      <div className="space-y-1">
+                        {(activeModal === 'risk' ? riskPlayersList : growthPlayersList).map(p => (
+                          <div key={p.playerId} onClick={() => { setActiveModal(null); setSelectedPlayerId(p.playerId); }} className="flex justify-between items-center p-3 hover:bg-slate-50 cursor-pointer border border-transparent hover:border-[#78A0F0]/30 rounded-[2px] transition-colors">
+                            <div className="flex items-center gap-3">
+                              <span className="font-bold text-[#78A0F0] hover:underline">{p.name}</span>
+                              <span className="text-[10px] text-slate-400 bg-white border border-slate-200 px-1.5 py-0.5 rounded-[2px]">{p.position}</span>
+                            </div>
+                            {activeModal === 'risk' ? (
+                               <div className="flex gap-1.5">
+                                 {p.physical.riskLevel.phyLoadRisk === '위험' && <span className="text-[10px] bg-[#FA5A28]/10 text-[#FA5A28] font-bold px-2 py-1 rounded-[2px]">신체부하</span>}
+                                 {p.physical.riskLevel.fatigueRisk === '위험' && <span className="text-[10px] bg-[#fbbc04]/20 text-[#d97706] font-bold px-2 py-1 rounded-[2px]">피로누적</span>}
+                               </div>
+                            ) : (
+                               <span className="text-[11px] text-[#d97706] font-bold bg-[#fbbc04]/10 px-2 py-1 rounded-[2px]">
+                                 뼈나이 {Math.floor(p.growth.boneAgeDecimal)}년 {Math.round((p.growth.boneAgeDecimal%1)*12)}월
+                               </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* --- 매트릭스 인포 팝업 --- */}
+            {activeModal && activeModal.startsWith('matrix_') && (() => {
+               const info = MATRIX_INFO[activeModal];
+               const Icon = info.icon;
+               return (
+                  <div className="fixed inset-0 bg-[#0b1c2d]/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setActiveModal(null)}>
+                    <div className="bg-white rounded-[2px] shadow-xl w-full max-w-md flex flex-col" onClick={e => e.stopPropagation()}>
+                      <div className={`p-5 border-b border-slate-100 flex justify-between items-center shrink-0 rounded-t-[2px] ${info.bg}`}>
+                        <h2 className={`text-lg font-black flex items-center gap-2 ${info.color}`}>
+                          <Icon className="w-5 h-5"/> {info.title}
+                        </h2>
+                        <button onClick={() => setActiveModal(null)} className="p-1 text-slate-400 hover:bg-white/50 rounded-[2px] transition-colors"><X className="w-5 h-5"/></button>
+                      </div>
+                      <div className="p-6 space-y-5">
+                        <div>
+                           <h4 className="text-xs font-black text-slate-800 mb-2 flex items-center gap-1.5"><Zap className="w-4 h-4 text-slate-400"/> 어떤 특징이 있나요?</h4>
+                           <p className="text-[13px] text-slate-600 leading-relaxed bg-slate-50 p-4 rounded-[2px] border border-slate-100 break-keep">{info.char}</p>
+                        </div>
+                        <div>
+                           <h4 className={`text-xs font-black mb-2 flex items-center gap-1.5 ${info.color}`}><HeartPulse className="w-4 h-4 opacity-70"/> 코칭 및 판단 근거</h4>
+                           <p className={`text-[13px] leading-relaxed p-4 rounded-[2px] border ${info.bg} ${info.border} ${info.textInfo} break-keep whitespace-pre-wrap`}>{info.point}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+               )
+            })()}
+          </main>
+
+          {/* --- 선수 상세 전체 화면 모달 --- */}
+          {selectedPlayerId && (() => {
+            const player = players.find(p => p.playerId === selectedPlayerId);
+            return player ? <PlayerDetail player={player} onBack={() => setSelectedPlayerId(null)} /> : null;
+          })()}
+
+        </div>
+      );
+    }
+
+    const root = createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
